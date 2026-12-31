@@ -1,0 +1,22 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: baggage-config
+data:
+  SPRING_PROFILES_ACTIVE: "demo,k8s"           # demo seed + JSON logs
+  KAFKA_BOOTSTRAP: "kafka:9092"
+  TRACKING_URL: "http://tracking-service:8081"
+  # Ollama runs on your machine, not in the cluster. If pods can't resolve host.docker.internal,
+  # use your machine's IP and start Ollama with OLLAMA_HOST=0.0.0.0.
+  OLLAMA_URL: "http://host.docker.internal:11434"
+---
+# Dev-only credentials. In a real cluster these come from a secret manager (Vault, AWS Secrets Manager),
+# never from a file in git.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: baggage-db
+type: Opaque
+stringData:
+  DB_USER: app
+  DB_PASSWORD: app

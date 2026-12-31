@@ -1,0 +1,95 @@
+server:
+  port: 8082
+
+spring:
+  application:
+    name: recovery-service
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:demo}     # demo = start with empty case tables
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5441/recovery}
+    username: ${DB_USER:app}
+    password: ${DB_PASSWORD:app}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate          # Flyway owns the schema; Hibernate only checks the entities match it
+  flyway:
+    locations: classpath:db/migration
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP:localhost:9092}
+    consumer:
+      group-id: recovery-service
+      auto-offset-reset: earliest
+      max-poll-records: 1                     # one agent run per poll
+      properties:
+        max.poll.interval.ms: 900000          # an agent run on a CPU can take several minutes
+    template:
+      observation-enabled: true
+    listener:
+      observation-enabled: true
+
+tracking:
+  base-url: ${TRACKING_URL:http://localhost:8081}
+
+recovery:
+  min-connection-minutes: 45
+
+agent:
+  base-url: ${OLLAMA_URL:http://localhost:11434}
+  model: ${OLLAMA_MODEL:qwen3:8b}
+  max-turns: 8
+  context-tokens: 16384
+  think: false
+  timeout: 5m
+
+resilience4j:
+  retry:
+    instances:
+      ollama:
+        max-attempts: 3
+        wait-duration: 2s
+        retry-exception-predicate: com.portfolio.baggage.recovery.agent.OllamaRetryPredicate
+      tracking:
+        max-attempts: 3
+        wait-duration: 300ms
+        enable-exponential-backoff: true
+        exponential-backoff-multiplier: 2
+        ignore-exceptions:
+          - org.springframework.web.client.HttpClientErrorException      # 4xx: our request was wrong
+          - io.github.resilience4j.circuitbreaker.CallNotPermittedException
+  circuitbreaker:
+    instances:
+      ollama:
+        sliding-window-size: 5
+        minimum-number-of-calls: 3
+        failure-rate-threshold: 60
+        wait-duration-in-open-state: 60s
+        ignore-exceptions:
+          - org.springframework.web.client.HttpClientErrorException
+      tracking:
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 20s
+        ignore-exceptions:
+          - org.springframework.web.client.HttpClientErrorException
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, info, prometheus, circuitbreakers, retries
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  health:
+    circuitbreakers:
+      enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
+  tracing:
+    sampling:
+      probability: 1.0

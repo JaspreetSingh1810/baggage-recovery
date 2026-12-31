@@ -1,0 +1,9 @@
+# kind create cluster --name portfolio --config k8s/kind-cluster.yaml
+# Maps NodePorts to localhost, so the services are reachable without port-forwarding.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  - role: control-plane
+    extraPortMappings:
+      - { containerPort: 30081, hostPort: 8081 }
+      - { containerPort: 30082, hostPort: 8082 }
